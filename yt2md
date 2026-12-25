@@ -665,7 +665,7 @@ def pick_track(info, override):
         if u:
             chosen = lang.removesuffix("-orig")
             if guessed:
-                step(f"      video declares no language; using '{chosen}' "
+                step(f"      video declares no language; using '{clean_meta(chosen)}' "
                      f"(pass -l to choose another)")
             return chosen, u
 

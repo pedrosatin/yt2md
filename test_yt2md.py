@@ -182,6 +182,24 @@ class PickTrack(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             yt.pick_track(self.info("en"), None)
 
+    def test_guessed_language_message_strips_terminal_escapes(self):
+        import io
+        from contextlib import redirect_stderr
+        from unittest.mock import patch
+        raw_lang = "x\x1b]0;TITLE\x07\x1b]52;c;ZHVtbXk=\x07"
+        info = self.info(None, manual={
+            raw_lang: self.fmt("https://x/1"),
+            "en": self.fmt("https://x/2"),
+        })
+        err = io.StringIO()
+        with patch.object(yt, "QUIET", False), redirect_stderr(err):
+            lang, url = yt.pick_track(info, None)
+        self.assertEqual(lang, raw_lang)
+        self.assertEqual(url, "https://x/1")
+        self.assertNotIn("\x1b", err.getvalue())
+        self.assertNotIn("\x07", err.getvalue())
+        self.assertIn("using 'x'", err.getvalue())
+
 
 class BuildDocument(unittest.TestCase):
     def test_frontmatter_then_heading(self):
