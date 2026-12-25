@@ -469,6 +469,7 @@ def suggest_tags(title, channel, body, harness, model, custom, timeout=TAG_TIMEO
         known = [l.strip() for l in TAG_VOCAB.read_text(encoding="utf-8").splitlines()
                  if l.strip()]
 
+    title, channel, body = (s.replace("@", "(at)") for s in (title, channel, body))
     prompt = TAG_PROMPT.format(
         known=", ".join(known) or "(none yet)",
         title=title, channel=channel, body=body[:40000])
@@ -664,7 +665,7 @@ def pick_track(info, override):
         if u:
             chosen = lang.removesuffix("-orig")
             if guessed:
-                step(f"      video declares no language; using '{chosen}' "
+                step(f"      video declares no language; using '{clean_meta(chosen)}' "
                      f"(pass -l to choose another)")
             return chosen, u
 
@@ -702,6 +703,8 @@ def check_subtitle_url(url):
         scheme = parts.scheme if parts is not None else "?"
         raise RuntimeError(f"refusing subtitle URL with scheme '{clean_meta(scheme) or 'none'}' "
                            "(only https:// is fetched)")
+    if "%" in host or not host.isascii():
+        raise RuntimeError("refusing subtitle URL with an encoded or non-ASCII host")
     host = host.rstrip(".").lower()
     if host == "localhost" or host.endswith(".localhost"):
         raise RuntimeError(f"refusing subtitle URL on local host '{host}'")
@@ -888,6 +891,8 @@ def process(url, args):
     t = time.perf_counter()
     step("  1/4 fetching metadata...")
     info = probe(url, args.cookies_from_browser)
+    if info.get("extractor_key") != "Youtube":
+        raise RuntimeError("not a YouTube video; nothing was saved")
     # Metadata comes from the video's uploader: strip escapes and line breaks
     # before it reaches the terminal, the file name or the Markdown.
     title = re.sub(r"\s+", " ", clean_meta(info.get("title") or "video")).strip() or "video"
