@@ -703,6 +703,8 @@ def check_subtitle_url(url):
         scheme = parts.scheme if parts is not None else "?"
         raise RuntimeError(f"refusing subtitle URL with scheme '{clean_meta(scheme) or 'none'}' "
                            "(only https:// is fetched)")
+    if "%" in host or not host.isascii():
+        raise RuntimeError("refusing subtitle URL with an encoded or non-ASCII host")
     host = host.rstrip(".").lower()
     if host == "localhost" or host.endswith(".localhost"):
         raise RuntimeError(f"refusing subtitle URL on local host '{host}'")

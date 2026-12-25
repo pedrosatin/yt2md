@@ -1045,6 +1045,27 @@ class SubtitleFetch(unittest.TestCase):
             handler.redirect_request(req, None, 302, "Found", {},
                                      "http://169.254.169.254/latest/meta-data")
 
+    def test_encoded_and_non_ascii_hosts_are_refused(self):
+        handler = yt._CheckedRedirect()
+        req = yt.urllib.request.Request("https://www.youtube.com/a")
+        refused = [
+            "https://%31%32%37.0.0.1/x",
+            "https://%6cocalhost/x",
+            "https://127.0.0.\u00b9/x",
+            "https://l\u00bacalhost/x",
+            "https://127\u30020\u30020\u30021/x",
+        ]
+        for url in refused:
+            with self.subTest(url=url):
+                with self.assertRaises(RuntimeError):
+                    yt.check_subtitle_url(url)
+                with self.assertRaises(RuntimeError):
+                    handler.redirect_request(req, None, 302, "Found", {}, url)
+        self.assertEqual(
+            yt.check_subtitle_url("https://xn--bcher-kva.example/x"),
+            "https://xn--bcher-kva.example/x",
+        )
+
     def test_body_size_is_limited(self):
         import io
 
