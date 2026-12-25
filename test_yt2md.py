@@ -838,7 +838,8 @@ class ProcessWritesSafely(unittest.TestCase):
         from unittest.mock import patch
         out, err = io.StringIO(), io.StringIO()
         sub = {"json3": [{"ext": "json3", "url": "https://www.youtube.com/api/timedtext?v=x"}]}
-        info = {"subtitles": {"en": sub["json3"]}, "language": "en", **info}
+        info = {"extractor_key": "Youtube", "subtitles": {"en": sub["json3"]},
+                "language": "en", **info}
         with patch.object(yt, "probe", return_value=info), \
              patch.object(yt, "fetch", return_value=track(cue(0, 1000, "hello"))), \
              patch.object(yt, "load_config", return_value={}), \
@@ -882,7 +883,8 @@ class ProcessWritesSafely(unittest.TestCase):
         from contextlib import redirect_stderr, redirect_stdout
         from unittest.mock import patch
         sub = [{"ext": "json3", "url": "https://www.youtube.com/api/timedtext?v=x"}]
-        info = {"subtitles": {"en": sub}, "language": "en", "title": "Dash", "id": "-wtIMTCHWuI"}
+        info = {"extractor_key": "Youtube", "subtitles": {"en": sub},
+                "language": "en", "title": "Dash", "id": "-wtIMTCHWuI"}
         seen = []
 
         def invoke(cmd, **kwargs):
@@ -932,8 +934,8 @@ class ProcessWritesSafely(unittest.TestCase):
         title = "Talk @~/fake-dir"
         uploader = "Host @~/.config/fake-secret.txt"
         caption = 'see @"/tmp/fake dir/with space.txt" and @~/fake-dir'
-        info = {"subtitles": {"en": sub}, "language": "en", "title": title,
-                "uploader": uploader, "id": "vid123"}
+        info = {"extractor_key": "Youtube", "subtitles": {"en": sub}, "language": "en",
+                "title": title, "uploader": uploader, "id": "vid123"}
         captured = {}
 
         def invoke(argv, **kwargs):
@@ -955,6 +957,51 @@ class ProcessWritesSafely(unittest.TestCase):
         self.assertIn(f'author: "{uploader}"', doc)
         self.assertIn(f"# {title}\n", doc)
         self.assertIn(caption, doc)
+
+    def test_non_youtube_page_is_refused_and_keeps_existing_note(self):
+        rc, _, _ = self.run_main({"title": "Saved Talk", "id": "dQw4w9WgXcQ"})
+        self.assertEqual(rc, 0)
+        note = self.dir / "Saved Talk.md"
+        original = note.read_text(encoding="utf-8") + "\nmanual edit\n"
+        note.write_text(original, encoding="utf-8")
+
+        for extractor_key in ("Generic", None):
+            with self.subTest(extractor_key=extractor_key):
+                rc, out, err = self.run_main({
+                    "extractor_key": extractor_key,
+                    "title": "Saved Talk",
+                    "id": "dQw4w9WgXcQ",
+                })
+                self.assertEqual(rc, 1)
+                self.assertEqual(out, "")
+                self.assertIn("not a YouTube video", err)
+                self.assertEqual([p.name for p in self.dir.iterdir()], ["Saved Talk.md"])
+                self.assertEqual(note.read_text(encoding="utf-8"), original)
+
+    def test_youtube_url_forms_continue_updating_existing_note(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest.mock import patch
+        urls = [
+            "https://www.youtube.com/watch?v=zcLPGC-tvgk",
+            "https://youtu.be/zcLPGC-tvgk",
+            "https://www.youtube.com/shorts/zcLPGC-tvgk",
+            "https://www.youtube.com/live/zcLPGC-tvgk",
+        ]
+        sub = [{"ext": "json3", "url": "https://www.youtube.com/api/timedtext?v=zcLPGC-tvgk"}]
+        info = {"extractor_key": "Youtube", "subtitles": {"en": sub}, "language": "en",
+                "title": "Talk", "id": "zcLPGC-tvgk"}
+        for idx, url in enumerate(urls):
+            with self.subTest(url=url):
+                out, err = io.StringIO(), io.StringIO()
+                with patch.object(yt, "probe", return_value=info), \
+                     patch.object(yt, "fetch", return_value=track(cue(0, 1000, f"body {idx}"))), \
+                     patch.object(yt, "load_config", return_value={}), \
+                     redirect_stdout(out), redirect_stderr(err):
+                    rc = yt.main(["--no-tags", "-o", str(self.dir), url])
+                self.assertEqual(rc, 0, err.getvalue())
+                self.assertEqual([p.name for p in self.dir.iterdir()], ["Talk.md"])
+                self.assertIn(f"body {idx}", (self.dir / "Talk.md").read_text(encoding="utf-8"))
 
 
 class SubtitleFetch(unittest.TestCase):

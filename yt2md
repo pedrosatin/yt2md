@@ -889,6 +889,8 @@ def process(url, args):
     t = time.perf_counter()
     step("  1/4 fetching metadata...")
     info = probe(url, args.cookies_from_browser)
+    if info.get("extractor_key") != "Youtube":
+        raise RuntimeError("not a YouTube video; nothing was saved")
     # Metadata comes from the video's uploader: strip escapes and line breaks
     # before it reaches the terminal, the file name or the Markdown.
     title = re.sub(r"\s+", " ", clean_meta(info.get("title") or "video")).strip() or "video"
