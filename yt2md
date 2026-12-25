@@ -469,6 +469,7 @@ def suggest_tags(title, channel, body, harness, model, custom, timeout=TAG_TIMEO
         known = [l.strip() for l in TAG_VOCAB.read_text(encoding="utf-8").splitlines()
                  if l.strip()]
 
+    title, channel, body = (s.replace("@", "(at)") for s in (title, channel, body))
     prompt = TAG_PROMPT.format(
         known=", ".join(known) or "(none yet)",
         title=title, channel=channel, body=body[:40000])

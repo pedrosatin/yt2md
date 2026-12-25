@@ -600,6 +600,27 @@ class TaggingSecurity(unittest.TestCase):
             self.assertEqual(yt.tagging_environment("claude"), {**forwarded, **claude_only})
             self.assertEqual(yt.tagging_environment("ollama"), forwarded)
 
+    def test_at_mentions_are_neutralized_in_tag_prompt_for_all_harnesses(self):
+        from unittest.mock import patch
+        title = "Review of @~/.config/fake-secret.txt"
+        channel = "Channel @~/fake-dir"
+        body = 'check @~/.config/fake-secret.txt and @"/tmp/fake dir/with space.txt" and @~/fake-dir'
+        for harness in ("claude", "ollama"):
+            with self.subTest(harness=harness):
+                captured = {}
+
+                def invoke(argv, **kwargs):
+                    captured["input"] = kwargs["input"]
+                    return yt.subprocess.CompletedProcess(argv, 0, "security-testing", "")
+
+                with patch.object(yt, "run", side_effect=invoke):
+                    tags = yt.suggest_tags(title, channel, body, harness, None, None)
+                self.assertEqual(tags, ["security-testing"])
+                self.assertNotIn("@", captured["input"])
+                self.assertIn("(at)~/.config/fake-secret.txt", captured["input"])
+                self.assertIn('(at)"/tmp/fake dir/with space.txt"', captured["input"])
+                self.assertIn("(at)~/fake-dir", captured["input"])
+
 
 class TagTimeoutValidation(unittest.TestCase):
     def test_invalid_config_values_are_rejected(self):
@@ -902,6 +923,38 @@ class ProcessWritesSafely(unittest.TestCase):
         self.assertEqual(rc, 1)
         run.assert_not_called()
         self.assertIn("not a URL or video ID", err.getvalue())
+
+    def test_saved_note_preserves_at_while_tag_prompt_neutralizes_it(self):
+        import io
+        from contextlib import redirect_stderr, redirect_stdout
+        from unittest.mock import patch
+        sub = [{"ext": "json3", "url": "https://www.youtube.com/api/timedtext?v=x"}]
+        title = "Talk @~/fake-dir"
+        uploader = "Host @~/.config/fake-secret.txt"
+        caption = 'see @"/tmp/fake dir/with space.txt" and @~/fake-dir'
+        info = {"subtitles": {"en": sub}, "language": "en", "title": title,
+                "uploader": uploader, "id": "vid123"}
+        captured = {}
+
+        def invoke(argv, **kwargs):
+            captured["input"] = kwargs["input"]
+            return yt.subprocess.CompletedProcess(argv, 0, "tag-one", "")
+
+        out, err = io.StringIO(), io.StringIO()
+        with patch.object(yt, "probe", return_value=info), \
+             patch.object(yt, "fetch", return_value=track(cue(0, 1000, caption))), \
+             patch.object(yt, "run", side_effect=invoke), \
+             patch.object(yt, "TAG_VOCAB", self.dir / "tags.txt"), \
+             patch.object(yt, "load_config", return_value={}), \
+             redirect_stdout(out), redirect_stderr(err):
+            rc = yt.main(["--tag-harness", "claude", "-o", str(self.dir), "https://youtu.be/x"])
+        self.assertEqual(rc, 0, err.getvalue())
+        self.assertNotIn("@", captured["input"])
+        doc = (self.dir / "Talk @~ fake-dir.md").read_text(encoding="utf-8")
+        self.assertIn(f'title: "{title}"', doc)
+        self.assertIn(f'author: "{uploader}"', doc)
+        self.assertIn(f"# {title}\n", doc)
+        self.assertIn(caption, doc)
 
 
 class SubtitleFetch(unittest.TestCase):
