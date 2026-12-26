@@ -153,8 +153,8 @@ Tagging CLIs, via `--tag-harness`:
 | `--tagger` command | not launched | skipped |
 
 Only Claude and Ollama run, because only they can be started without tools.
-See "What the tagging CLI can and cannot do" below for the reason and for what the
-CLI receives.
+The reason, and what the CLI receives, are in the section "What the tagging CLI can and
+cannot do", further down this page.
 
 `tags:` needs `claude` or `ollama` on your `PATH`. The default harness is still
 `agy`, and with it tags are skipped: yt2md prints a warning and saves the file
