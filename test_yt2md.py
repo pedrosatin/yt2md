@@ -1180,6 +1180,11 @@ class TranscriptRegression(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, 'events'):
                 yt.parse_json3(raw, False)
 
+    def test_malformed_event(self):
+        for event in (None, {"segs": None}, {"segs": [None]}, {"segs": [{"utf8": 1}]}):
+            with self.assertRaisesRegex(RuntimeError, "json3"):
+                yt.parse_json3(json.dumps({"events": [event]}), False)
+
     def test_metadata(self):
         from unittest.mock import patch, Mock
         with patch.object(yt, 'run', return_value=Mock(returncode=0, stdout='[]')):

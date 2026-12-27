@@ -818,9 +818,17 @@ def parse_json3(raw, keep_sound_tags):
     for ev in data["events"]:
         # 'aAppend' events repeat the previous line in the rolling effect of
         # auto-captions - dropping them is what removes the duplication.
+        if not isinstance(ev, dict):
+            raise RuntimeError("invalid json3 subtitle event")
         if ev.get("aAppend") or "segs" not in ev:
             continue
-        raw_text = "".join(s.get("utf8", "") for s in ev["segs"]).replace("\n", " ")
+        segments = ev["segs"]
+        if not isinstance(segments, list) or any(
+            not isinstance(seg, dict) or not isinstance(seg.get("utf8", ""), str)
+            for seg in segments
+        ):
+            raise RuntimeError("invalid json3 subtitle segments")
+        raw_text = "".join(s.get("utf8", "") for s in segments).replace("\n", " ")
         start = ev.get("tStartMs", 0) / 1000.0
         end = start + ev.get("dDurationMs", 0) / 1000.0
 
