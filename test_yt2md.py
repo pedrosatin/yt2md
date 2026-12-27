@@ -1166,5 +1166,31 @@ class FrontmatterInjection(unittest.TestCase):
         self.assertEqual(yt.sanitize("x\x1b[31m\x07y"), "xy")
 
 
+class TranscriptRegression(unittest.TestCase):
+    def test_content(self):
+        text = "A posição a[0] custa (R$ 10)."
+        self.assertEqual(yt.clean_text(text, False), text)
+
+    def test_ansi(self):
+        for keep in (True, False):
+            self.assertEqual(yt.clean_text("Olá \x1b[31mteste\x1b[0m", keep), "Olá teste")
+
+    def test_events(self):
+        for raw in ('{"events":null}', '[]'):
+            with self.assertRaisesRegex(RuntimeError, 'events'):
+                yt.parse_json3(raw, False)
+
+    def test_malformed_event(self):
+        for event in (None, {"segs": None}, {"segs": [None]}, {"segs": [{"utf8": 1}]}):
+            with self.assertRaisesRegex(RuntimeError, "json3"):
+                yt.parse_json3(json.dumps({"events": [event]}), False)
+
+    def test_metadata(self):
+        from unittest.mock import patch, Mock
+        with patch.object(yt, 'run', return_value=Mock(returncode=0, stdout='[]')):
+            with self.assertRaisesRegex(RuntimeError, 'metadata'):
+                yt.probe("https://example.org", None)
+
+
 if __name__ == "__main__":
     unittest.main()
