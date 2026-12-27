@@ -597,7 +597,10 @@ def probe(url, cookies_from):
     if r.returncode != 0:
         raise RuntimeError(clean_meta(r.stderr.strip().splitlines()[-1])
                            if r.stderr.strip() else "yt-dlp failed")
-    return json.loads(r.stdout)
+    info = json.loads(r.stdout)
+    if not isinstance(info, dict):
+        raise RuntimeError("expected video metadata from yt-dlp")
+    return info
 
 
 def pick_track(info, override):
@@ -785,8 +788,8 @@ def fetch(url):
 
 
 # Closed-caption sound annotations: [Laughter], [MUSIC], (APPLAUSE), music notes.
-SOUND_BRACKET = re.compile(r"\[[^\]]{0,60}\]")
-SOUND_PAREN = re.compile(r"\((?:[^a-z()]{2,40})\)")  # parentheses with no lowercase
+SOUND = r"(?:music|música|laughter|risos|applause|aplausos|clears throat|cheering|silence)"
+SOUND_TAG = re.compile(rf"\[{SOUND}\]|\({SOUND}\)", re.IGNORECASE)
 MUSIC_NOTE = re.compile(r"[♪♫♪-♯]")
 # '>>' / '>>>' mark a speaker change, optionally followed by 'NAME:'.
 SPEAKER_MARK = re.compile(r">>+\s*")
@@ -795,9 +798,9 @@ SPEAKER_NAME = re.compile(r"^([^\s:][^:]{0,40}):\s+(?=\S)")
 
 def clean_text(text, keep_sound_tags):
     """Strip closed-caption annotations while preserving the speech."""
+    text = clean_meta(text)
     if not keep_sound_tags:
-        text = SOUND_BRACKET.sub(" ", text)
-        text = SOUND_PAREN.sub(" ", text)
+        text = SOUND_TAG.sub(" ", text)
         text = MUSIC_NOTE.sub(" ", text)
     return re.sub(r"\s+", " ", text).strip()
 
@@ -809,8 +812,10 @@ def parse_json3(raw, keep_sound_tags):
     several chunks - each '>>' opens a new one.
     """
     data = json.loads(raw)
+    if not isinstance(data, dict) or not isinstance(data.get("events"), list):
+        raise RuntimeError("expected a json3 subtitle events list")
     cues = []
-    for ev in data.get("events", []):
+    for ev in data["events"]:
         # 'aAppend' events repeat the previous line in the rolling effect of
         # auto-captions - dropping them is what removes the duplication.
         if ev.get("aAppend") or "segs" not in ev:
